@@ -346,7 +346,7 @@ A função `telegramWebhook` recebe os updates do Telegram, valida um secret de 
 O bot cuida só de preços. Cardápio e nutrição (pessoas da casa, restrições, cardápio diário) ficam no NutreAI, um assistente separado (repositório privado `nutreai`).
 
 ### Exportar o que tem em casa
-Em Menu → Exportar o que tem em casa (ou no ícone do grupo "Tem em casa" da lista), escolhe-se as categorias e o app monta um texto simples, uma linha por categoria e com a marca preferida, mais uma pergunta opcional. Dá para compartilhar, copiar ou abrir no claude.ai com ele, ou baixar um CSV. Tudo acontece no próprio app, sem servidor e sem IA paga.
+Em Menu → Exportar o que tem em casa (ou no ícone do grupo "Tem em casa" da lista), escolhe-se as categorias e o app monta um texto simples, uma linha por categoria e com a marca preferida, mais uma instrução curta para o Claude considerar esses itens nas perguntas seguintes. Dá para compartilhar, copiar ou abrir no claude.ai com ele, ou baixar um CSV. Tudo acontece no próprio app, sem servidor e sem IA paga.
 
 ---
 

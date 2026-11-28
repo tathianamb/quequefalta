@@ -5,7 +5,7 @@ import { baixarCsv } from "../../utils/csv";
 import { CATEGORIAS_NAO_ALIMENTARES } from "../../utils/categorias";
 import { montarTextoEmCasa, linhasCsvEmCasa, posicaoCategoria } from "../../utils/exportarCasa";
 import { copiarTexto, podeCompartilhar, compartilharTexto, abrirNoClaude } from "../../utils/compartilhar";
-import { TIPOGRAFIA, FONTE, RAIO, BORDA, BOTAO_PRIMARIO, BOTAO_SECUNDARIO } from "../../utils/estilos";
+import { TIPOGRAFIA, FONTE, RAIO, BOTAO_PRIMARIO, BOTAO_SECUNDARIO } from "../../utils/estilos";
 
 // Última seleção de categorias da exportação "em casa" — conveniência por
 // aparelho, para não ter que remarcar tudo a cada exportação.
@@ -34,7 +34,6 @@ const mesmasCategorias = (a, b) => a.length === b.length && a.every((c) => b.inc
 // como texto (compartilhar, copiar, abrir no claude.ai) ou como CSV.
 function ExportarEmCasa({ voltarTela, itensEmCasa }) {
   const [categoriasExportar, setCategoriasExportar] = useState(lerCategoriasExportar);
-  const [pergunta, setPergunta] = useState("");
   const [aviso, setAviso] = useState(null);
   const timerAvisoRef = useRef(null);
   useEffect(() => () => clearTimeout(timerAvisoRef.current), []);
@@ -62,7 +61,7 @@ function ExportarEmCasa({ voltarTela, itensEmCasa }) {
     selecionadasExportar.length === 0
       ? itensEmCasa
       : itensEmCasa.filter((i) => selecionadasExportar.includes(i.categoria));
-  const texto = montarTextoEmCasa(itensSelecionados, pergunta);
+  const texto = montarTextoEmCasa(itensSelecionados);
 
   const mostrarAviso = (mensagem) => {
     setAviso(mensagem);
@@ -196,29 +195,6 @@ function ExportarEmCasa({ voltarTela, itensEmCasa }) {
               );
             })}
           </div>
-
-          <label htmlFor="exportar-pergunta" style={{ ...TIPOGRAFIA.label, color: "var(--text-soft)", marginTop: "4px" }}>
-            Pergunta (opcional)
-          </label>
-          <textarea
-            id="exportar-pergunta"
-            value={pergunta}
-            onChange={(e) => setPergunta(e.target.value)}
-            rows={2}
-            placeholder="Ex.: o que faço para o jantar com isso?"
-            style={{
-              width: "100%",
-              boxSizing: "border-box",
-              padding: "10px 14px",
-              borderRadius: RAIO.sm,
-              border: BORDA,
-              background: "var(--bg)",
-              color: "var(--text)",
-              fontFamily: "Nunito, sans-serif",
-              fontSize: FONTE.campo,
-              resize: "vertical",
-            }}
-          />
 
           {/* Prévia do texto que será levado */}
           <pre
