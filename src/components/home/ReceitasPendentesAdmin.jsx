@@ -45,7 +45,7 @@ export default function ReceitasPendentesAdmin({
                 <p style={{ ...TIPOGRAFIA.nomeProduto, color: "var(--text)" }}>{r.nome}</p>
                 {r.origem === "nutreai" && (
                   <p style={{ ...TIPOGRAFIA.subcategoria, color: "var(--text-soft)", marginTop: "2px", overflowWrap: "anywhere" }}>
-                    Montada pelo Gemini a partir de "comi…" no nutreai
+                    Pesquisada pelo nutreai a partir de "comi…"
                     {r.fonte?.url && (
                       <>
                         {" · "}

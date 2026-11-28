@@ -44,8 +44,8 @@ export const ORDEM_CATEGORIAS = [
   'Alimentos para Bebê',
 ]
 
-// Mesmo critério de CATEGORIAS_NAO_ALIMENTARES em functions/src/firestore/itensEmCasa.js
-// (o que fica de fora dos itens em casa mandados ao Gemini).
+// Categorias que não são alimento: ficam de fora do atalho "Só alimentos" da
+// exportação do que tem em casa (Menu → Exportar o que tem em casa).
 export const CATEGORIAS_NAO_ALIMENTARES = [
   'Limpeza',
   'Utensílios de Cozinha',

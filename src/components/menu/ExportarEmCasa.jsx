@@ -1,9 +1,11 @@
-import { useState } from "react";
-import { X, Download, Check } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { X, Download, Check, Copy, Share2, ExternalLink } from "lucide-react";
 import BotaoIcone from "../BotaoIcone";
 import { baixarCsv } from "../../utils/csv";
-import { ORDEM_CATEGORIAS, CATEGORIAS_NAO_ALIMENTARES } from "../../utils/categorias";
-import { TIPOGRAFIA, FONTE, RAIO, BOTAO_PRIMARIO } from "../../utils/estilos";
+import { CATEGORIAS_NAO_ALIMENTARES } from "../../utils/categorias";
+import { montarTextoEmCasa, linhasCsvEmCasa, posicaoCategoria } from "../../utils/exportarCasa";
+import { copiarTexto, podeCompartilhar, compartilharTexto, abrirNoClaude } from "../../utils/compartilhar";
+import { TIPOGRAFIA, FONTE, RAIO, BORDA, BOTAO_PRIMARIO, BOTAO_SECUNDARIO } from "../../utils/estilos";
 
 // Última seleção de categorias da exportação "em casa" — conveniência por
 // aparelho, para não ter que remarcar tudo a cada exportação.
@@ -28,15 +30,14 @@ function salvarCategoriasExportar(categorias) {
 
 const mesmasCategorias = (a, b) => a.length === b.length && a.every((c) => b.includes(c));
 
-// Mesma ordem da lista (alimentos primeiro, limpeza/higiene no fim).
-const posicaoCategoria = (cat) => {
-  const i = ORDEM_CATEGORIAS.indexOf(cat);
-  return i === -1 ? ORDEM_CATEGORIAS.length : i;
-};
-
-// Tela interna "Exportar o que tem em casa": escolhe categorias e baixa o CSV.
+// Tela interna "Exportar o que tem em casa": escolhe categorias e leva a lista
+// como texto (compartilhar, copiar, abrir no claude.ai) ou como CSV.
 function ExportarEmCasa({ voltarTela, itensEmCasa }) {
   const [categoriasExportar, setCategoriasExportar] = useState(lerCategoriasExportar);
+  const [pergunta, setPergunta] = useState("");
+  const [aviso, setAviso] = useState(null);
+  const timerAvisoRef = useRef(null);
+  useEffect(() => () => clearTimeout(timerAvisoRef.current), []);
 
   const categoriasEmCasa = [
     ...new Set(itensEmCasa.map((i) => i.categoria).filter(Boolean)),
@@ -46,7 +47,7 @@ function ExportarEmCasa({ voltarTela, itensEmCasa }) {
   const naoAlimentosEmCasa = categoriasEmCasa.filter((c) => CATEGORIAS_NAO_ALIMENTARES.includes(c));
 
   // A seleção lembrada pode citar categorias que hoje não têm item em casa —
-  // só as presentes contam (rótulo do botão e filtro do CSV).
+  // só as presentes contam (rótulos e filtro).
   const selecionadasExportar = categoriasExportar.filter((c) => categoriasEmCasa.includes(c));
 
   const toggleCategoriaExportar = (cat) => {
@@ -57,25 +58,50 @@ function ExportarEmCasa({ voltarTela, itensEmCasa }) {
     );
   };
 
-  const exportarEmCasa = () => {
-    salvarCategoriasExportar(selecionadasExportar);
-    const itens =
-      selecionadasExportar.length === 0
-        ? itensEmCasa
-        : itensEmCasa.filter((i) => selecionadasExportar.includes(i.categoria));
-    baixarCsv(
-      "em-casa.csv",
-      ["nome", "categoria", "subcategoria"],
-      [...itens]
-        .sort((a, b) => (a.nome ?? "").localeCompare(b.nome ?? "", "pt-BR"))
-        .map((p) => [p.nome, p.categoria, p.subcategoria]),
-    );
+  const itensSelecionados =
+    selecionadasExportar.length === 0
+      ? itensEmCasa
+      : itensEmCasa.filter((i) => selecionadasExportar.includes(i.categoria));
+  const texto = montarTextoEmCasa(itensSelecionados, pergunta);
+
+  const mostrarAviso = (mensagem) => {
+    setAviso(mensagem);
+    clearTimeout(timerAvisoRef.current);
+    timerAvisoRef.current = setTimeout(() => setAviso(null), 4000);
+  };
+  const lembrarSelecao = () => salvarCategoriasExportar(selecionadasExportar);
+
+  const compartilhar = async () => {
+    lembrarSelecao();
+    await compartilharTexto(texto);
+  };
+  const copiar = async () => {
+    lembrarSelecao();
+    mostrarAviso((await copiarTexto(texto)) ? "Texto copiado." : "Não consegui copiar. Selecione o texto acima e copie.");
+  };
+  const levarAoClaude = () => {
+    lembrarSelecao();
+    abrirNoClaude(texto);
+    mostrarAviso("Abri o claude.ai com o texto. Se não aparecer, é só colar: ele já está copiado.");
+  };
+  const baixar = () => {
+    lembrarSelecao();
+    const { cabecalho, linhas } = linhasCsvEmCasa(itensSelecionados);
+    baixarCsv("em-casa.csv", cabecalho, linhas);
+  };
+
+  const estiloAcao = {
+    ...BOTAO_SECUNDARIO,
+    padding: "12px 10px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "8px",
+    color: "var(--text)",
   };
 
   return (
-    <div
-      style={{ display: "flex", flexDirection: "column", gap: "12px" }}
-    >
+    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
       <div
         style={{
           display: "flex",
@@ -97,26 +123,14 @@ function ExportarEmCasa({ voltarTela, itensEmCasa }) {
       </div>
 
       {itensEmCasa.length === 0 ? (
-        <p
-          style={{
-            color: "var(--text-soft)",
-            ...TIPOGRAFIA.corpo,
-            marginBottom: "4px",
-          }}
-        >
+        <p style={{ color: "var(--text-soft)", ...TIPOGRAFIA.corpo, marginBottom: "4px" }}>
           Nenhum item marcado como tem em casa ainda.
         </p>
       ) : (
         <>
-          <p
-            style={{
-              color: "var(--text-soft)",
-              ...TIPOGRAFIA.corpo,
-              marginBottom: "4px",
-            }}
-          >
-            Escolha as categorias que quer exportar. Deixe sem seleção
-            para exportar tudo.
+          <p style={{ color: "var(--text-soft)", ...TIPOGRAFIA.corpo, marginBottom: "4px" }}>
+            Escolha as categorias. Sem seleção, vai tudo. Dá para levar como
+            texto (para o claude.ai ou para alguém) ou baixar um CSV.
           </p>
 
           {/* Atalhos: marcam um conjunto de categorias de uma vez */}
@@ -152,13 +166,7 @@ function ExportarEmCasa({ voltarTela, itensEmCasa }) {
               })}
           </div>
 
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "10px",
-            }}
-          >
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
             {categoriasEmCasa.map((cat) => {
               const selecionado = selecionadasExportar.includes(cat);
               return (
@@ -189,24 +197,74 @@ function ExportarEmCasa({ voltarTela, itensEmCasa }) {
             })}
           </div>
 
-          <button
-            onClick={exportarEmCasa}
+          <label htmlFor="exportar-pergunta" style={{ ...TIPOGRAFIA.label, color: "var(--text-soft)", marginTop: "4px" }}>
+            Pergunta (opcional)
+          </label>
+          <textarea
+            id="exportar-pergunta"
+            value={pergunta}
+            onChange={(e) => setPergunta(e.target.value)}
+            rows={2}
+            placeholder="Ex.: o que faço para o jantar com isso?"
             style={{
-              padding: "14px",
-              ...BOTAO_PRIMARIO,
-              cursor: "pointer",
-              marginTop: "4px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "8px",
+              width: "100%",
+              boxSizing: "border-box",
+              padding: "10px 14px",
+              borderRadius: RAIO.sm,
+              border: BORDA,
+              background: "var(--bg)",
+              color: "var(--text)",
+              fontFamily: "Nunito, sans-serif",
+              fontSize: FONTE.campo,
+              resize: "vertical",
+            }}
+          />
+
+          {/* Prévia do texto que será levado */}
+          <pre
+            aria-label="Texto que será exportado"
+            style={{
+              margin: 0,
+              maxHeight: "160px",
+              overflowY: "auto",
+              whiteSpace: "pre-wrap",
+              overflowWrap: "anywhere",
+              padding: "10px 12px",
+              borderRadius: RAIO.sm,
+              background: "var(--bg)",
+              color: "var(--text-soft)",
+              fontFamily: "Nunito, sans-serif",
+              fontSize: FONTE.sm,
+              userSelect: "text",
             }}
           >
-            <Download size={18} />
-            {selecionadasExportar.length === 0
-              ? "Exportar tudo"
-              : `Exportar (${selecionadasExportar.length} categoria${selecionadasExportar.length > 1 ? "s" : ""})`}
-          </button>
+            {texto}
+          </pre>
+
+          {podeCompartilhar() && (
+            <button
+              onClick={compartilhar}
+              style={{ padding: "14px", ...BOTAO_PRIMARIO, display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}
+            >
+              <Share2 size={18} /> Compartilhar texto
+            </button>
+          )}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <button onClick={copiar} style={estiloAcao}>
+              <Copy size={16} /> Copiar
+            </button>
+            <button onClick={levarAoClaude} style={estiloAcao}>
+              <ExternalLink size={16} /> claude.ai
+            </button>
+            <button onClick={baixar} style={{ ...estiloAcao, gridColumn: "1 / -1" }}>
+              <Download size={16} /> Baixar CSV
+            </button>
+          </div>
+          {aviso && (
+            <p role="status" style={{ ...TIPOGRAFIA.subcategoria, color: "var(--text-soft)", margin: 0 }}>
+              {aviso}
+            </p>
+          )}
         </>
       )}
     </div>

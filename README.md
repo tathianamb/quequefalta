@@ -202,7 +202,7 @@ Para compartilhar
 | Offline | Service Worker + cache local | Visualização e marcação sem internet |
 | CI/CD | GitHub Actions | Build e deploy automáticos no push para `main` |
 | Bot do Telegram | Firebase Cloud Functions (Node 22) + Telegram Bot API | Registro de preços por texto, sem custo de IA/OCR |
-| Chat do app | Firebase Cloud Functions (`perguntarChat`) + Gemini API (tier gratuito) | Perguntas de cozinha com base no que tem em casa; botão para levar o mesmo contexto ao Claude |
+| Exportar o que tem em casa | No próprio app (sem servidor nem IA) | Texto para compartilhar, copiar ou abrir no claude.ai, ou CSV |
 
 ---
 
@@ -254,13 +254,13 @@ Codebase separada (Firebase Cloud Functions, Node 22, ESM), sem scripts de `lint
 cd functions
 node --check src/caminho/do/arquivo.js                          # checagem de sintaxe
 node -e "import('./index.js').then(()=>console.log('OK'))"      # confirma que os módulos carregam
-node --test src/gemini/prompt.test.js src/parser/nota.test.js  # roda os testes
+node --test src/ia/*.test.js src/parser/*.test.js src/precos/*.test.js src/lista/*.test.js src/receitas/*.test.js  # roda os testes
 firebase deploy --only functions:telegramWebhook                # deploy de uma função (todas estão em functions/index.js)
 ```
 
 O formato que o `/nota` espera está em [docs/template-nota.md](docs/template-nota.md) (cabeçalho `Mercado:`/`Data:`/`Total:` e um item por linha: `item; qtd; un; unit; desc; pago`). O `/help` do bot mostra o mesmo modelo.
 
-Depende de três secrets do Firebase, provisionados via `firebase functions:secrets:set`: `TELEGRAM_BOT_TOKEN` e `TELEGRAM_WEBHOOK_SECRET` (bot) e `GEMINI_API_KEY` (só o chat do app, `perguntarChat`).
+Depende de secrets do Firebase, provisionados via `firebase functions:secrets:set`: `TELEGRAM_BOT_TOKEN` e `TELEGRAM_WEBHOOK_SECRET` (bot) e `NUTREAI_LISTA_SEGREDO`/`NUTREAI_CASA_UID` (porta do nutreai: lista de compras e receitas).
 
 ---
 
@@ -281,7 +281,6 @@ src/
 │   ├── useSugestoes.js      # sugestões de produto + aprovação por um admin
 │   ├── useReceitas.js       # receitas + aprovação por um admin
 │   ├── useDicas.js          # dicas (tempo real)
-│   ├── useChat.js           # chat com o assistente
 │   ├── useTelegramVinculo.js    # estado do vínculo com o bot do Telegram
 │   ├── useBackStack.js      # navegação por "voltar" sem router
 │   └── useTema.js           # tema claro/escuro
@@ -294,8 +293,6 @@ src/
 │   ├── ProdutoItem.jsx
 │   ├── DetalhesProduto.jsx  # preços e histórico
 │   ├── FiltroCategoria.jsx
-│   ├── Chat.jsx             # chat com o assistente
-│   ├── IconesIA.jsx         # marcas dos assistentes
 │   ├── dicas/
 │   │   ├── DicaLista.jsx
 │   │   ├── DicaDetalhe.jsx
@@ -314,14 +311,14 @@ src/
     ├── texto.js             # comparação sem acento e sem caixa
     └── textoDica.js         # formatação do texto das dicas
 
-functions/                    # Cloud Functions: bot do Telegram e chat do app (codebase separada)
-├── index.js                  # exporta telegramWebhook e perguntarChat
+functions/                    # Cloud Functions: bot do Telegram e porta do nutreai (codebase separada)
+├── index.js                  # exporta telegramWebhook, pedirNaLista e registrarComida
 └── src/
     ├── telegramWebhook.js    # handler HTTP, roteamento dos updates
-    ├── chatApp.js            # perguntarChat (chat do app com o Gemini)
+    ├── listaNutreai.js       # pedirNaLista (nutreai põe itens para comprar)
+    ├── receitaNutreai.js     # registrarComida (nutreai: "comi X" → receita pendente)
     ├── comandos/              # handlers de comando e callback
-    ├── firestore/             # acesso a lotesNotaFiscal, filaRevisaoNotas, itens em casa etc.
-    ├── gemini/                # cliente da API e prompt do chat
+    ├── firestore/             # acesso a lotesNotaFiscal, filaRevisaoNotas etc.
     ├── matching/              # fuzzy match do item da nota contra o catálogo
     ├── parser/                # interpretação da tabela colada
     └── telegram/              # cliente da Bot API e teclados inline
@@ -348,8 +345,8 @@ A função `telegramWebhook` recebe os updates do Telegram, valida um secret de 
 
 O bot cuida só de preços. Cardápio e nutrição (pessoas da casa, restrições, cardápio diário) ficam no NutreAI, um assistente separado (repositório privado `nutreai`).
 
-### Chat do app
-O chat (`Chat.jsx`) manda a pergunta para a função `perguntarChat`, que chama o Gemini com os alimentos que estão em casa na lista ativa, com uma espera mínima entre perguntas por usuário. O botão do Claude monta o mesmo contexto no próprio app e abre o claude.ai com ele, sem passar pelo servidor.
+### Exportar o que tem em casa
+Em Menu → Exportar o que tem em casa (ou no ícone do grupo "Tem em casa" da lista), escolhe-se as categorias e o app monta um texto simples, uma linha por categoria e com a marca preferida, mais uma pergunta opcional. Dá para compartilhar, copiar ou abrir no claude.ai com ele, ou baixar um CSV. Tudo acontece no próprio app, sem servidor e sem IA paga.
 
 ---
 

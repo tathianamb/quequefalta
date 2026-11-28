@@ -5,7 +5,6 @@ import {
   X,
   Plus,
   Menu as MenuIcon,
-  MessageCircle,
   ArrowUpDown,
 } from "lucide-react";
 import FiltroCategoria from "../FiltroCategoria";
@@ -13,7 +12,7 @@ import BotaoIcone from "../BotaoIcone";
 import { TIPOGRAFIA, FONTE, RAIO, BOTAO_SECUNDARIO, COR } from "../../utils/estilos";
 
 /**
- * Faixa "Modo admin ativo" + cabeçalho fixo da Home: logo, chat e menu,
+ * Faixa "Modo admin ativo" + cabeçalho fixo da Home: logo e menu,
  * busca, filtro de grupos (lista e catálogo), ordenação e "Nova receita"
  * (listagem de receitas) e "Nova dica" (listagem de dicas, só admins).
  *
@@ -30,10 +29,6 @@ export default function CabecalhoHome({
   categoriasFiltro,
   expandidas,
   onAlternarExpandidas,
-  chatNaoLido,
-  chatEnviando,
-  chatAberto,
-  onAbrirChat,
   onAbrirMenu,
   ordenacaoReceitas,
   onAbrirOrdenacao,
@@ -103,21 +98,6 @@ export default function CabecalhoHome({
             </span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-            <BotaoIcone
-              icone={MessageCircle}
-              tamanho={22}
-              rotulo="Chat"
-              onClick={onAbrirChat}
-              style={{ margin: "-6px 0" }}
-            >
-              {(chatNaoLido || chatEnviando) && !chatAberto && (
-                <div style={{
-                  position: "absolute", top: "6px", right: "5px",
-                  width: "10px", height: "10px", borderRadius: RAIO.full,
-                  background: chatNaoLido ? "var(--laranja)" : "var(--text-soft)",
-                }} />
-              )}
-            </BotaoIcone>
             <BotaoIcone
               icone={MenuIcon}
               tamanho={22}

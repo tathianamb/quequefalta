@@ -5,7 +5,6 @@ import { isAdmin } from "../config/admins";
 import { useLista } from "../hooks/useLista";
 import { useCatalogo } from "../hooks/useCatalogo";
 import { useTema } from "../hooks/useTema";
-import { useChat } from "../hooks/useChat";
 import { useSugestoes } from "../hooks/useSugestoes";
 import { useReceitas } from "../hooks/useReceitas";
 import { useDicas } from "../hooks/useDicas";
@@ -33,7 +32,6 @@ import LimiteDeErro from "../components/LimiteDeErro";
 
 // Telas raras: ficam fora do pacote de abertura e carregam na primeira vez que
 // são abertas (o service worker já deixa os arquivos em cache).
-const Chat = lazyComNovaTentativa(() => import("../components/Chat"));
 const SugestoesMes = lazyComNovaTentativa(() => import("../components/SugestoesMes"));
 
 /**
@@ -62,7 +60,6 @@ function Home({
     removerItem,
   } = useLista(listaAtiva, catalogo);
   const { escuro, preferencia: temaPreferencia, toggleTema, seguirSistema } = useTema();
-  const { naoLida: chatNaoLido, enviando: chatEnviando } = useChat();
   const sugestoes = useSugestoes(usuario);
   const receitas = useReceitas(usuario);
   const dicasApi = useDicas(usuario);
@@ -74,7 +71,6 @@ function Home({
   const [produtoSelecionado, setProdutoSelecionado] = useState(null);
   const [menuAberto, setMenuAberto] = useState(false);
   const [telaMenu, setTelaMenu] = useState("menu");
-  const [chatAberto, setChatAberto] = useState(false);
   const [sugestoesAbertas, setSugestoesAbertas] = useState(false);
   const [ordenacaoReceitas, setOrdenacaoReceitas] = useState("relevancia"); // "relevancia" | "az" | "za"
   const [ordenacaoAberta, setOrdenacaoAberta] = useState(false);
@@ -112,8 +108,6 @@ function Home({
     pushBack(() => { setMenuAberto(false); setTelaMenu("menu"); }, "menu");
   };
   const fecharMenu = () => { setMenuAberto(false); setTelaMenu("menu"); descartar("menu"); };
-  const abrirChat = () => { setChatAberto(true); pushBack(() => setChatAberto(false), "chat"); };
-  const fecharChat = () => { setChatAberto(false); descartar("chat"); };
   const abrirSugestoesMes = () => { setSugestoesAbertas(true); pushBack(() => setSugestoesAbertas(false), "sugestoes"); };
   const fecharSugestoesMes = () => { setSugestoesAbertas(false); descartar("sugestoes"); };
   const abrirOrdenacao = () => { setOrdenacaoAberta(true); pushBack(() => setOrdenacaoAberta(false), "ordenacao"); };
@@ -184,10 +178,6 @@ function Home({
         onAlternarExpandidas={() => aba === "catalogo"
           ? setTodasExpandidas((e) => !e)
           : setTodasExpandidasLista((e) => !e)}
-        chatNaoLido={chatNaoLido}
-        chatEnviando={chatEnviando}
-        chatAberto={chatAberto}
-        onAbrirChat={abrirChat}
         onAbrirMenu={abrirMenu}
         ordenacaoReceitas={ordenacaoReceitas}
         onAbrirOrdenacao={abrirOrdenacao}
@@ -345,8 +335,6 @@ function Home({
       {/* Aviso de gravação que falhou: da lista (useLista) ou das ações da Home */}
       {(avisoErro || avisoGravacao) && <AvisoErro mensagem={avisoErro || avisoGravacao} />}
 
-      {/* Chat */}
-      {chatAberto && <LimiteDeErro aoFechar={fecharChat}><Suspense fallback={null}><Chat onFechar={fecharChat} itensEmCasa={itensEmCasa} /></Suspense></LimiteDeErro>}
 
       <NavInferior
         aba={aba}

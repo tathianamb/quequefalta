@@ -1,6 +1,7 @@
 // "Comi X" → receita pendente (registrarComida, receitaNutreai.js). Funções
-// puras: o prompt do Gemini, a leitura da resposta e a conversão para o
-// formato de receita do app (src/components/receitas/ReceitaFormulario.jsx).
+// puras: a leitura do corpo e a conversão da receita que o nutreai pesquisou
+// para o formato do app (src/components/receitas/ReceitaFormulario.jsx).
+// Nada aqui usa IA: quem pesquisa e escreve a receita é a rotina do nutreai.
 
 const simplificar = (t) =>
   String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -35,58 +36,7 @@ export function normalizarQuantidade(valor) {
   return RE_QTD.test(s) ? s.replace(",", ".") : null;
 }
 
-export const LIMITES = { nome: 120, ingredientes: 40, passos: 30, passo: 1000, observacao: 200 };
-
-/**
- * @param {{ prato: string, receitas: Array<{id, nome}>, catalogo: Array<{nome}> }} args
- */
-export function montarPromptReceita({ prato, receitas, catalogo }) {
-  return [
-    "Você ajuda o app QueQueFalta, de lista de compras e receitas de uma casa no Brasil.",
-    `Alguém da casa contou: "comi ${prato}".`,
-    "",
-    "1. Se esse prato for uma das receitas que já existem no app (lista abaixo, \"id | nome\"), mesmo com outro nome, responda só:",
-    '   {"tipo":"existente","id":"<id>"}',
-    "2. Se não for um prato com preparo (uma fruta, um alimento pronto, pão com manteiga), responda só:",
-    '   {"tipo":"nao_e_receita"}',
-    "3. Senão, pesquise na web uma receita caseira real desse prato e responda:",
-    '   {"tipo":"nova","receita":{"nome":"...","porcoes":4,"tempoPreparo":40,',
-    '    "ingredientes":[{"produto":"<nome EXATO da lista do catálogo, ou null>","nome":"...","quantidade":"200","unidade":"g","observacao":"..."}],',
-    '    "passos":["...","..."]}}',
-    "",
-    "Regras da receita nova:",
-    "- Português do Brasil. Nome curto e genérico do prato, com inicial maiúscula.",
-    "- Tire do nome qualquer pessoa, apelido, lugar ou detalhe pessoal (\"costelinha barbecue que o G fez\" vira \"Costelinha barbecue\").",
-    "- Nada de restrição alimentar, dieta, doença ou dado de saúde em nenhum campo.",
-    "- \"produto\": o produto do catálogo que se compra para esse ingrediente, escrito exatamente como na lista. Prefira o genérico quando existir (\"Óleo\", \"Sal\"). Sem produto parecido, use null.",
-    `- "unidade": uma destas: ${UNIDADES.filter(Boolean).join(", ")}, ou "" (a gosto).`,
-    "- \"quantidade\": texto como \"200\", \"1/2\" ou \"1 1/2\"; vazio quando for a gosto.",
-    `- No máximo ${LIMITES.ingredientes} ingredientes e ${LIMITES.passos} passos curtos. Tempo em minutos.`,
-    "",
-    "Responda só com o JSON, sem comentários.",
-    "",
-    "Receitas que já existem (id | nome):",
-    ...(receitas.length ? receitas.map((r) => `${r.id} | ${r.nome}`) : ["(nenhuma)"]),
-    "",
-    "Catálogo de produtos (um por linha):",
-    ...catalogo.map((p) => p.nome),
-  ].join("\n");
-}
-
-/** Tira o JSON da resposta do Gemini (com ou sem bloco ```json). null se não der. */
-export function lerRespostaReceita(texto) {
-  const bloco = String(texto || "").match(/```(?:json)?\s*([\s\S]*?)```/);
-  const bruto = bloco ? bloco[1] : String(texto || "");
-  const inicio = bruto.indexOf("{");
-  const fim = bruto.lastIndexOf("}");
-  if (inicio < 0 || fim < inicio) return null;
-  try {
-    const obj = JSON.parse(bruto.slice(inicio, fim + 1));
-    return obj && typeof obj === "object" && typeof obj.tipo === "string" ? obj : null;
-  } catch {
-    return null;
-  }
-}
+export const LIMITES = { nome: 120, ingredientes: 40, passos: 30, passo: 1000, observacao: 200, url: 500 };
 
 const texto = (v, max) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
 const inteiro = (v, min, max) => {
@@ -94,13 +44,24 @@ const inteiro = (v, min, max) => {
   return Number.isFinite(n) && n >= min && n <= max ? n : null;
 };
 
+/** Fonte { titulo, url } só com URL http(s); senão null. */
+export function lerFonte(fonte) {
+  const url = texto(fonte?.url, LIMITES.url);
+  if (!/^https?:\/\/\S+$/i.test(url)) return null;
+  return { titulo: texto(fonte?.titulo, LIMITES.nome) || null, url };
+}
+
 /**
- * Converte a receita do Gemini para o formato do app. Ingrediente casado com
- * o catálogo leva produtoId (e o nome do produto); o resto vira nomeTemp
- * ("sem cadastro"), que o app obriga a resolver antes de aprovar.
+ * Converte a receita que o nutreai mandou para o formato do app. Cada
+ * ingrediente casa com o catálogo pelo produtoId (se existir), pelo nome do
+ * produto ("produto") ou pelo próprio nome; o resto vira nomeTemp ("sem
+ * cadastro"), que o app obriga a resolver antes de aprovar.
+ * @param {object} bruta  { nome, porcoes?, tempoPreparo?, ingredientes: [{ produtoId?, produto?, nome, quantidade?, unidade?, observacao? }], passos: [], fonte? }
+ * @param {Array<{ id, nome }>} catalogo
  * @returns {{ receita, semCadastro: string[] } | null}  null se faltar nome, ingrediente ou passo
  */
 export function montarReceita(bruta, catalogo) {
+  const porId = new Map(catalogo.map((p) => [p.id, p]));
   const porNome = new Map(catalogo.map((p) => [simplificar(p.nome), p]));
   const nome = texto(bruta?.nome, LIMITES.nome);
   const ingredientes = [];
@@ -108,7 +69,10 @@ export function montarReceita(bruta, catalogo) {
   for (const ing of (Array.isArray(bruta?.ingredientes) ? bruta.ingredientes : []).slice(0, LIMITES.ingredientes)) {
     const nomeIng = texto(ing?.nome, LIMITES.nome) || texto(ing?.produto, LIMITES.nome);
     if (!nomeIng) continue;
-    const produto = porNome.get(simplificar(ing?.produto)) || porNome.get(simplificar(nomeIng));
+    const produto =
+      (typeof ing?.produtoId === "string" && porId.get(ing.produtoId)) ||
+      porNome.get(simplificar(ing?.produto)) ||
+      porNome.get(simplificar(nomeIng));
     const comum = {
       quantidade: normalizarQuantidade(ing?.quantidade),
       unidade: normalizarUnidade(ing?.unidade),
@@ -140,13 +104,18 @@ export function montarReceita(bruta, catalogo) {
 /** Receita já existente com o mesmo nome (sem acento/caixa); não rejeitada vence. */
 export function acharPorNome(receitas, nome) {
   const alvo = simplificar(nome);
+  if (!alvo) return null;
   const iguais = receitas.filter((r) => simplificar(r.nome) === alvo);
   return iguais.find((r) => r.status !== "rejeitada") || iguais[0] || null;
 }
 
 const RE_DATA = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-/** Corpo { prato|nome, data?, receitaId?, mensagemId? } → pedido, ou null se inválido. */
+/**
+ * Corpo { prato|nome, data?, receitaId?, mensagemId?, receita? } → pedido, ou
+ * null se inválido. `receita` é a receita pesquisada pelo nutreai (opcional:
+ * sem ela, a função só reconhece receitas que já existem).
+ */
 export function lerCorpoComida(corpo, hoje) {
   const nome = texto(corpo?.prato ?? corpo?.nome, LIMITES.nome);
   if (!nome) return null;
@@ -159,5 +128,6 @@ export function lerCorpoComida(corpo, hoje) {
   }
   const receitaId = typeof corpo?.receitaId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(corpo.receitaId) ? corpo.receitaId : null;
   const mensagemId = corpo?.mensagemId != null ? String(corpo.mensagemId).slice(0, 64) : null;
-  return { nome, data, receitaId, mensagemId };
+  const receita = corpo?.receita && typeof corpo.receita === "object" ? corpo.receita : null;
+  return { nome, data, receitaId, mensagemId, receita };
 }
