@@ -16,14 +16,17 @@ function mesmoSegredo(recebido, esperado) {
   return esperado.length > 0 && timingSafeEqual(a, b);
 }
 
-/** Responde 405/401 e devolve false quando a requisição não pode seguir. */
-export function autorizar(req, res) {
+/**
+ * Responde 405/401 e devolve false quando a requisição não pode seguir.
+ * O segredo padrão é o do nutreai; o right-arm passa o dele (notaRightArm.js).
+ */
+export function autorizar(req, res, segredo = NUTREAI_LISTA_SEGREDO) {
   if (req.method !== "POST") {
     res.status(405).json({ erro: "use POST" });
     return false;
   }
   const recebido = String(req.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!mesmoSegredo(recebido, limpar(NUTREAI_LISTA_SEGREDO.value()))) {
+  if (!mesmoSegredo(recebido, limpar(segredo.value()))) {
     res.status(401).json({ erro: "não autorizado" });
     return false;
   }

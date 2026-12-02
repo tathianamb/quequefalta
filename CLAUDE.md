@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **QueQueFalta** is a shared grocery list PWA for home use, built with React 19 + Vite and Firebase (Firestore + Google Auth). It is hosted on GitHub Pages under the path `/quequefalta/`. Mobile-first (max-width 480px). The frontend has no automated tests; `functions/` has a few (`node --test`).
 
-A second, separate codebase lives in `functions/`: Firebase Cloud Functions (Node 22, ESM; the runtime is set in both `firebase.json` and `functions/package.json` `engines`) implementing a Telegram bot that lets a user paste a grocery receipt (as pasted table text) and register prices into the same Firestore catalog without opening the app, plus `pedirNaLista` and `registrarComida`, used by the nutreai. No AI API is used anywhere in this repo (the in-app chat and Gemini were removed in 11/2026). `functions/src/precos/variacao.js` is also imported by the app (no dependencies allowed there).
+A second, separate codebase lives in `functions/`: Firebase Cloud Functions (Node 22, ESM; the runtime is set in both `firebase.json` and `functions/package.json` `engines`) implementing a Telegram bot that lets a user paste a grocery receipt (as pasted table text) and register prices into the same Firestore catalog without opening the app, plus `pedirNaLista` and `registrarComida`, used by the nutreai, and `receberNota`, used by the right-arm (see the right-arm section). No AI API is used anywhere in this repo (the in-app chat and Gemini were removed in 11/2026). `functions/src/precos/variacao.js` is also imported by the app (no dependencies allowed there).
 
 ## Commands
 
@@ -22,13 +22,13 @@ npm run lint                         # ESLint
 
 ### Cloud Functions (`functions/`)
 
-No `lint`/`test`/`build` scripts exist in `functions/package.json`. Validate changes before deploying (test files: `src/parser/*.test.js`, `src/precos/variacao.test.js`, `src/lista/decidir.test.js`, `src/receitas/montar.test.js`):
+No `lint`/`test`/`build` scripts exist in `functions/package.json`. Validate changes before deploying (test files: `src/parser/*.test.js`, `src/precos/variacao.test.js`, `src/lista/decidir.test.js`, `src/receitas/montar.test.js`, `src/notas/receber.test.js`):
 
 ```bash
 cd functions
 node --check src/path/to/file.js                                       # syntax check a changed file
 node -e "import('./index.js').then(()=>console.log('OK'))"              # verify the module graph loads
-node --test src/parser/*.test.js src/precos/*.test.js src/lista/*.test.js src/receitas/*.test.js   # run the tests
+node --test src/parser/*.test.js src/precos/*.test.js src/lista/*.test.js src/receitas/*.test.js src/notas/*.test.js   # run the tests
 firebase deploy --only functions:telegramWebhook                        # deploy one function (see functions/index.js for all exports)
 ```
 
@@ -55,7 +55,7 @@ VITE_FIREBASE_APP_ID=...
 
 In CI/CD (`.github/workflows/deploy.yml`), these are injected from GitHub repository secrets on every push to `main`.
 
-`functions/` uses Firebase secrets instead (`defineSecret`), provisioned via `firebase functions:secrets:set`: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` (bot), and `NUTREAI_LISTA_SEGREDO` and `NUTREAI_CASA_UID` (the nutreai door, see the nutreai section). Values set via the Firebase CLI on Windows can pick up a trailing `\r\n` or BOM; the code strips this at read time via `limpar()` (`functions/src/segredos.js`) — keep that in mind if secrets ever appear invalid despite being set correctly.
+`functions/` uses Firebase secrets instead (`defineSecret`), provisioned via `firebase functions:secrets:set`: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` (bot), `NUTREAI_LISTA_SEGREDO` and `NUTREAI_CASA_UID` (the nutreai door, see the nutreai section), and `RIGHTARM_NOTA_SEGREDO` (the right-arm door). Values set via the Firebase CLI on Windows can pick up a trailing `\r\n` or BOM; the code strips this at read time via `limpar()` (`functions/src/segredos.js`) — keep that in mind if secrets ever appear invalid despite being set correctly.
 
 ## Architecture — Frontend
 
@@ -177,7 +177,7 @@ Defined by email in `src/config/admins.js` (`isAdmin(email)` helper) and mirrore
 
 ## Architecture — Telegram bot (`functions/`)
 
-`functions/index.js` exports three functions: `telegramWebhook` (the bot, prices only, no AI), and `pedirNaLista` and `registrarComida` (the nutreai writing to the house list and asking for recipes, see the nutreai section). `telegramWebhook` (`functions/src/telegramWebhook.js`, region `southamerica-east1`) receives Telegram updates via webhook, validates the `X-Telegram-Bot-Api-Secret-Token` header, and **always** responds `200 ok` at the end regardless of outcome — a past bug had an early `return` inside the handler's `try/catch` skip that response and hang the connection until Cloud Run's 60s timeout, so any change to the routing logic must preserve that invariant (business logic lives in a separate `processarUpdate()` so no code path can bypass the final `res.send`).
+`functions/index.js` exports four functions: `telegramWebhook` (the bot, prices only, no AI), `pedirNaLista` and `registrarComida` (the nutreai writing to the house list and asking for recipes, see the nutreai section), and `receberNota` (the right-arm sending a receipt read from a photo, see the right-arm section). `telegramWebhook` (`functions/src/telegramWebhook.js`, region `southamerica-east1`) receives Telegram updates via webhook, validates the `X-Telegram-Bot-Api-Secret-Token` header, and **always** responds `200 ok` at the end regardless of outcome — a past bug had an early `return` inside the handler's `try/catch` skip that response and hang the connection until Cloud Run's 60s timeout, so any change to the routing logic must preserve that invariant (business logic lives in a separate `processarUpdate()` so no code path can bypass the final `res.send`).
 
 ### Directory layout
 
@@ -250,3 +250,7 @@ A coleta do nutreai (GitHub Actions, disparada pela rotina das 17h30; o agendame
 O nutreai também **grava** na lista da casa, só pela function `pedirNaLista` (`functions/src/listaNutreai.js`, regras em `functions/src/lista/decidir.js`): quando alguém diz ao bot dele que algo acabou, o `lista/aplicar.mjs` de lá chama a função, que cria `{ produtoId, comprado: false }` ou passa `comprado` de `true` para `false`. Ela nunca apaga e não mexe em outra coleção, e produto genérico vira uma variante do grupo. A autenticação é um segredo compartilhado (`NUTREAI_LISTA_SEGREDO` aqui, `QQF_LISTA_SEGREDO` no nutreai, com a URL em `QQF_LISTA_URL`), e a casa vem do secret `NUTREAI_CASA_UID`, nunca da requisição. Ao mudar o formato dos itens da lista ou o contrato da função (corpo `{ itens: [{ produtoId, nome }] }`, resposta `{ resultados: [{ produtoId, aplicadoEm, nome, status }] }`), ajuste também `lista/aplicar.mjs` lá.
 
 Quando ela diz ao bot do nutreai "comi X" (só pratos com preparo), o `comida.yml` de lá chama `registrarComida` (`functions/src/receitaNutreai.js`, regras em `functions/src/receitas/montar.js`; URL em `QQF_RECEITA_URL`, mesmo segredo e autenticação de `functions/src/nutreai/autenticacao.js`). A função não usa IA: quem pesquisa a receita na web é a rotina do nutreai (Claude, na assinatura dela). Corpo `{ prato | nome, data?, receitaId?, mensagemId?, receita? }`, com `receita = { nome, porcoes?, tempoPreparo?, ingredientes: [{ produtoId?, produto?, nome, quantidade?, unidade?, observacao? }], passos: [], fonte?: { titulo?, url } }`; resposta `{ status: ja_existe | criada | rejeitada | precisa_receita, receitaId, nome, statusReceita, ingredientesSemCadastro }`, 400 com receita incompleta. A receita já existente (por id, ou pelo nome da receita ou do prato, sem acento/caixa) só ganha a data em `comidaEm`; uma rejeitada não é recriada. Sem receita existente e sem `receita` no corpo, a resposta é `precisa_receita` (o nutreai pesquisa e chama de novo). Com `receita`, ela é conferida e casada com o catálogo (`produtoId`, nome do produto ou do ingrediente; `nomeTemp` no que não casar) e entra **pendente**: só aparece para os admins até ser aprovada. O texto que ela escreveu não é guardado, e o nutreai não manda pessoa nem dado de saúde, porque receitas são legíveis por todas as contas. As unidades e apelidos de `montar.js` copiam os de `ReceitaFormulario.jsx`: mude os dois juntos. Ao mudar o contrato, ajuste também o `comida.yml` lá.
+
+## Nota por foto: right-arm (`tathianamb/right-arm`, privado)
+
+A Tathiana manda a foto da nota ao bot do right-arm. A rotina de lá (Claude, na assinatura dela) transcreve a foto no formato do `/nota` (`docs/template-nota.md`) e um workflow chama `receberNota` (`functions/src/notaRightArm.js`, regras em `functions/src/notas/receber.js`). A função não usa IA nem grava preço: o texto passa por `tratarTabela`, igual ao `/nota` colado, e o bot do QQF mostra o lote no chat dela (o `telegramChatId` de `NUTREAI_CASA_UID`), com uma linha "📸" no começo. Ela confere e finaliza nos 4 passos de sempre. O lote guarda `origem: { tipo: "right-arm", id }`; o mesmo id não abre outro lote (`ja_recebida`). Com um lote em aberto, a nota não entra (`lote_em_aberto`) e o bot do QQF avisa no chat. Autenticação: `RIGHTARM_NOTA_SEGREDO` aqui (Bearer, `autorizar` de `nutreai/autenticacao.js`), `QQF_NOTA_SEGREDO` e `QQF_NOTA_URL` nos secrets do GitHub de lá. Corpo `{ id, texto }`; resposta `{ status: lote_criado | ja_recebida | lote_em_aberto | nota_invalida | sem_vinculo, ... }`. Ao mudar o formato do `/nota` ou esse contrato, ajuste também `qqf/nota.mjs` e a skill de lá.
