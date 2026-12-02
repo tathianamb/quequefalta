@@ -9,11 +9,14 @@ import { aprenderSugestoesAprovadas } from "../firestore/sugestoes.js";
 import { mercadoCanonico } from "../precos/variacao.js";
 import { mostrarEtapa } from "./etapasLote.js";
 
-export async function tratarTabela(telegram, chatId, uid, texto) {
+// origem e prefixo só vêm da porta do right-arm (notaRightArm.js): a nota
+// chega por lá e o lote aparece aqui no chat, com uma linha dizendo de onde veio.
+// Devolve { loteId, lote }, ou null quando a nota não pôde ser lida.
+export async function tratarTabela(telegram, chatId, uid, texto, { origem = null, prefixo = "" } = {}) {
   const resultado = interpretarNota(texto);
   if (resultado.erro) {
-    await telegram.enviarMensagem(chatId, resultado.erro);
-    return;
+    await telegram.enviarMensagem(chatId, prefixo + resultado.erro);
+    return null;
   }
   // "Max Muffato" e "Max" são a mesma loja (precos/variacao.js).
   const mercado = mercadoCanonico(resultado.mercado);
@@ -65,8 +68,10 @@ export async function tratarTabela(telegram, chatId, uid, texto) {
     somaItens: resultado.somaItens,
     linhasIgnoradas: resultado.linhasIgnoradas,
     formato: resultado.formato,
+    origem,
   });
 
   const lote = await buscarLotePorId(loteId);
-  await mostrarEtapa(telegram, chatId, lote);
+  await mostrarEtapa(telegram, chatId, lote, undefined, prefixo);
+  return { loteId, lote };
 }

@@ -13,6 +13,16 @@ export async function buscarLoteEmAberto(chatId) {
   return { id: snap.docs[0].id, ...snap.docs[0].data() };
 }
 
+export async function buscarLotePorOrigem(tipo, id) {
+  const snap = await getFirestore()
+    .collection("lotesNotaFiscal")
+    .where("origem.id", "==", id)
+    .limit(5)
+    .get();
+  const doc = snap.docs.find((d) => d.data().origem?.tipo === tipo);
+  return doc ? { id: doc.id, ...doc.data() } : null;
+}
+
 export async function criarLote({
   chatId,
   uid,
@@ -24,6 +34,7 @@ export async function criarLote({
   somaItens = null,
   linhasIgnoradas = [],
   formato = null,
+  origem = null,
 }) {
   const db = getFirestore();
   const ref = await db.collection("lotesNotaFiscal").add({
@@ -36,6 +47,9 @@ export async function criarLote({
     somaItens,
     linhasIgnoradas,
     formato,
+    // De onde veio a nota quando não foi colada no chat: { tipo: "right-arm", id }
+    // (notaRightArm.js). O id impede dois lotes da mesma nota.
+    origem,
     etapaAtual: 1,
     itens: itens.map((item, indice) => ({
       indice,

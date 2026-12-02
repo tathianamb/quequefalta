@@ -16,7 +16,7 @@ import { buscarItemAguardandoNome, atualizarNomeItemRevisao } from "./firestore/
 import { tecladoLotePendente } from "./telegram/teclados.js";
 import { apagarSeExistir } from "./telegram/enviarOuEditar.js";
 
-const TELEGRAM_BOT_TOKEN = defineSecret("TELEGRAM_BOT_TOKEN");
+export const TELEGRAM_BOT_TOKEN = defineSecret("TELEGRAM_BOT_TOKEN");
 const TELEGRAM_WEBHOOK_SECRET = defineSecret("TELEGRAM_WEBHOOK_SECRET");
 
 const PEDIR_VINCULO =
