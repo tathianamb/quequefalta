@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   ChevronsUp,
   ChevronsDown,
@@ -43,6 +44,8 @@ export default function CabecalhoHome({
   const mostrarBusca =
     !(aba === "receitas" && telaReceitaEfetiva !== "lista") &&
     !(aba === "dicas" && telaDicaEfetiva !== "lista");
+  // O foco aparece na barra arredondada inteira, não num retângulo em volta do texto.
+  const [buscaFocada, setBuscaFocada] = useState(false);
 
   return (
     <>
@@ -118,6 +121,7 @@ export default function CabecalhoHome({
               background: "var(--bg)",
               borderRadius: RAIO.md,
               padding: "10px 14px",
+              boxShadow: buscaFocada ? "0 0 0 2px var(--laranja)" : "none",
             }}
           >
             <Search size={18} color="var(--text-soft)" />
@@ -126,6 +130,8 @@ export default function CabecalhoHome({
               aria-label="Buscar"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
+              onFocus={() => setBuscaFocada(true)}
+              onBlur={() => setBuscaFocada(false)}
               placeholder={
                 aba === "lista" ? "Buscar na lista..." : aba === "catalogo" ? "Buscar no catálogo..." : aba === "dicas" ? "Buscar dicas..." : "Buscar receitas..."
               }
@@ -136,6 +142,7 @@ export default function CabecalhoHome({
                 fontSize: FONTE.campo,
                 flex: 1,
                 color: "var(--text)",
+                outline: "none",
               }}
             />
             {busca && (
