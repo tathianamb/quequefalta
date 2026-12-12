@@ -89,6 +89,43 @@ export default function AbaLista({
           Não foi possível carregar o catálogo. Verifique a conexão.
         </p>
       )}
+      {/* Controles no topo: abaixo do estado vazio, ficavam colados no botão dele. */}
+      {!carregando && (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "16px" }}>
+          <div style={{ display: "flex", background: "var(--card)", borderRadius: RAIO.pill, padding: "3px", boxShadow: "var(--shadow)" }}>
+            {[["categoria", "Categoria"], ["mercado", "Mercado"]].map(([valor, rotulo]) => {
+              const ativo = agrupamentoLista === valor;
+              return (
+                <button
+                  key={valor}
+                  onClick={() => mudarAgrupamento(valor)}
+                  aria-pressed={ativo}
+                  style={{
+                    border: "none",
+                    borderRadius: RAIO.pill,
+                    padding: "6px 12px",
+                    background: ativo ? "var(--amarelo)" : "transparent",
+                    color: ativo ? COR.textoSobreDestaque : "var(--text-soft)",
+                    fontFamily: "Nunito, sans-serif",
+                    fontWeight: FONTE.bold,
+                    fontSize: "13px",
+                    whiteSpace: "nowrap",
+                    cursor: "pointer",
+                  }}
+                >
+                  {rotulo}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            onClick={onAbrirSugestoesMes}
+            style={{ ...BOTAO_SECUNDARIO, padding: "6px 12px", fontSize: "13px", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: "6px" }}
+          >
+            <Sparkles size={14} /> Sugestões do mês
+          </button>
+        </div>
+      )}
       {!carregando &&
         buscaAdiada &&
         pendentes.length === 0 &&
@@ -133,42 +170,6 @@ export default function AbaLista({
             🛍️ Abrir catálogo
           </button>
         </EstadoVazio>
-      )}
-      {!carregando && (
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "16px" }}>
-          <div style={{ display: "flex", background: "var(--card)", borderRadius: RAIO.pill, padding: "3px", boxShadow: "var(--shadow)" }}>
-            {[["categoria", "Categoria"], ["mercado", "Mercado"]].map(([valor, rotulo]) => {
-              const ativo = agrupamentoLista === valor;
-              return (
-                <button
-                  key={valor}
-                  onClick={() => mudarAgrupamento(valor)}
-                  aria-pressed={ativo}
-                  style={{
-                    border: "none",
-                    borderRadius: RAIO.pill,
-                    padding: "6px 12px",
-                    background: ativo ? "var(--amarelo)" : "transparent",
-                    color: ativo ? COR.textoSobreDestaque : "var(--text-soft)",
-                    fontFamily: "Nunito, sans-serif",
-                    fontWeight: FONTE.bold,
-                    fontSize: "13px",
-                    whiteSpace: "nowrap",
-                    cursor: "pointer",
-                  }}
-                >
-                  {rotulo}
-                </button>
-              );
-            })}
-          </div>
-          <button
-            onClick={onAbrirSugestoesMes}
-            style={{ ...BOTAO_SECUNDARIO, padding: "6px 12px", fontSize: "13px", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: "6px" }}
-          >
-            <Sparkles size={14} /> Sugestões do mês
-          </button>
-        </div>
       )}
       {agrupamentoLista === "categoria" && Object.entries(porCategoriaPendentes).map(([categoria, itens]) => (
         <CategoriaGrupo
